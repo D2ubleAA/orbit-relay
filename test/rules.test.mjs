@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import { gzipSync } from 'node:zlib'
 import { runInNewContext } from 'node:vm'
-const docs = new URL('../docs/', import.meta.url)
+import { url } from './game.mjs'
+
+const docs = url.protocol === 'file:' ? new URL('.', url) : new URL('../docs/', import.meta.url)
 const read = (f) => readFile(new URL(f, docs), 'utf8')
 const Rules = runInNewContext((await read('math.js')) + '\n' + (await read('rules.js')) + '\nRules')
 test('each triple pays once and grazes and misses break a streak', () => {

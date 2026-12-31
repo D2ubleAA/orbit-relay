@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium, firefox, webkit } from 'playwright'
-const url = process.env.GAME_URL || new URL('../docs/index.html', import.meta.url).href
+import { openGame } from './game.mjs'
+
 for (const engine of [chromium, firefox, webkit]) {
   test(engine.name() + ' plays on a small touch screen and with a keyboard and mouse', async (t) => {
     const browser = await engine.launch()
@@ -12,9 +13,7 @@ for (const engine of [chromium, firefox, webkit]) {
         hasTouch: touch,
       })
       page.setDefaultTimeout(7500)
-      const errors = []
-      page.on('pageerror', (e) => errors.push(e.message))
-      await page.goto(url)
+      await openGame(t, page)
       const get = (s) => page.locator(s)
       const press = (key) => page.keyboard.press(key)
       const hit = async (l) => (touch ? l.tap() : l.click())
@@ -88,7 +87,6 @@ for (const engine of [chromium, firefox, webkit]) {
       assert.match(await read('#chapter'), /^Daily/)
       await tap('#restart')
       assert.match(await read('#chapter'), /^Daily/)
-      assert.deepEqual(errors, [])
       await page.close()
     }
   })

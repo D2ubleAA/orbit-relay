@@ -31,7 +31,9 @@ Tap the sky, click Jump or press **Space** with the play area focused. **P** pau
 
 Extract the ZIP from [Releases](https://github.com/D2ubleAA/orbit-relay/releases/latest) and open `index.html`. In a checkout, open [docs/index.html](docs/index.html). Keep the files together. There’s no build step, sign-in or runtime dependency.
 
-Progress and settings live in browser storage when available. The downloads badge counts GitHub release assets, including offline ZIPs. It does not measure plays.
+Progress and settings live in browser storage when available. If you have two tabs open, changing sound in one keeps the stars and medals you earned in the other.
+
+The downloads badge counts GitHub release assets, including offline ZIPs. It does not measure plays.
 
 ## Run the checks
 
@@ -43,7 +45,9 @@ npx --no-install playwright install chromium firefox webkit
 npm test
 ```
 
-Geometry tests check that both target centers remain reachable as planets drift. The campaign test earns all 90 stars in Chromium. Browser checks cover touch at 320 pixels and keyboard and mouse at 1024 pixels in Chromium, Firefox and WebKit. Regression tests cover rotation, older saves and a long press in reduced motion. CI repeats the browser checks against an extracted ZIP.
+Geometry tests check that both target centers remain reachable as planets drift. The campaign test earns all 90 stars in Chromium. Browser checks cover touch at 320 pixels and keyboard and mouse at 1024 pixels in Chromium, Firefox and WebKit. Regression tests cover rotation, older saves and a long press in reduced motion.
+
+CI extracts the offline ZIP and runs the full suite again with the browser offline, including the campaign and two-tab save tests. You can point the suite at your own extracted copy by setting `GAME_URL` to the file URL of its `index.html`. The release job checks the ZIP’s SHA-256 against the tested file before uploading it.
 
 ## License
 

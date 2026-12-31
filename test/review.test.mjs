@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
-const url = process.env.GAME_URL || new URL('../docs/index.html', import.meta.url).href
+import { openGame } from './game.mjs'
+
 async function start(t) {
   const browser = await chromium.launch()
   t.after(() => browser.close())
@@ -11,11 +12,8 @@ async function start(t) {
     hasTouch: true,
     reducedMotion: 'reduce',
   })
-  const errors = []
-  page.on('pageerror', (err) => errors.push(err.message))
-  t.after(() => assert.deepEqual(errors, []))
   page.setDefaultTimeout(6000)
-  await page.goto(url)
+  await openGame(t, page)
   const tap = (selector) => page.locator(selector).tap()
   const read = (selector) => page.locator(selector).textContent()
   const values = () => page.locator('#readouts strong').allTextContents()
