@@ -35,56 +35,180 @@ const unlock = [0, 3, 8, 15, 24, 36, 54, 75]
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const quiet = () => reduced.matches || data.still
 const storageKey = Rules.id + '-v1'
-let data = {
-  stars: Array(30).fill(0),
-  best: Array(30).fill(0),
-  skin: 0,
-  volume: false,
-  still: false,
-  slow: false,
-  last: 0,
-  day: '',
-  daily: 0,
-  record: 0,
-  medals: Array(30).fill(false),
-  saved: null,
-}
+const pendingPrefix = storageKey + ':pending:'
+const preferences = ['skin', 'volume', 'still', 'slow']
+const sumStars = (stars) => stars.reduce((s, n) => s + n, 0)
+const total = () => sumStars(data.stars)
+const frontier = () => (data.stars.indexOf(0) === -1 ? 29 : data.stars.indexOf(0))
 let memoryOnly = false
-try {
-  const saved = JSON.parse(localStorage.getItem(storageKey))
-  if (saved) {
-    for (const k of ['stars', 'best'])
-      if (Array.isArray(saved[k]))
-        data[k] = data[k].map((_, i) => Math.min(k === 'stars' ? 3 : 1e6, Math.max(0, saved[k][i] | 0)))
-    for (const k of ['volume', 'still', 'slow']) data[k] = saved[k] === true
-    for (const k of ['skin', 'record', 'last', 'daily']) data[k] = Math.max(0, saved[k] | 0)
-    if (Array.isArray(saved.medals))
-      data.medals = data.medals.map((_, i) => saved.medals[i] === true && data.stars[i] === 3)
-    const checkpoint = saved.saved
-    if (
-      checkpoint &&
-      Number.isInteger(checkpoint.level) &&
-      checkpoint.level === data.last &&
-      Array.isArray(checkpoint.moves) &&
-      checkpoint.moves.length <= 24 &&
-      checkpoint.moves.every(Number.isInteger)
-    )
-      data.saved = checkpoint
-    if (typeof saved.day === 'string') data.day = saved.day
+function decode(saved) {
+  const score = (n) => Math.max(0, n | 0)
+  const levels = (values, fn) => {
+    const list = Array.isArray(values) ? values : []
+    return Array.from({ length: 30 }, (_, i) => fn(list[i], i))
   }
-} catch {
-  memoryOnly = true
+  const stars = levels(saved?.stars, (n) => Math.min(3, score(n)))
+  const last = Math.min(29, score(saved?.last))
+  const checkpoint = saved?.saved
+  const valid =
+    checkpoint?.level === last &&
+    Array.isArray(checkpoint.moves) &&
+    checkpoint.moves.length <= 24 &&
+    checkpoint.moves.every(Number.isInteger)
+  const skin = score(saved?.skin)
+  return {
+    stars,
+    best: levels(saved?.best, (n) => Math.min(1e6, score(n))),
+    medals: levels(saved?.medals, (earned, i) => earned === true && stars[i] === 3),
+    skin: sumStars(stars) >= unlock[skin] ? skin : 0,
+    volume: saved?.volume === true,
+    still: saved?.still === true,
+    slow: saved?.slow === true,
+    last,
+    saved: valid ? checkpoint : null,
+    day: /^\d{4}-\d{2}-\d{2}$/.test(saved?.day) ? saved.day : '',
+    daily: score(saved?.daily),
+    record: score(saved?.record),
+  }
 }
-const persist = () => {
+
+// Only an explicit campaign action can replace the level and its checkpoint.
+// Finishing a run can improve scores even when another tab has already won.
+function merge(target, change) {
+  for (const key of preferences) if (Object.hasOwn(change, key)) target[key] = change[key]
+  // A tab still playing an earlier level must leave the new one resumable.
+  if (Object.hasOwn(change, 'last') && (change.from === undefined || target.last === change.from)) {
+    target.last = change.last
+    target.saved = change.saved
+  }
+  const i = change.level
+  if (Number.isInteger(i) && i >= 0 && i < 30) {
+    target.stars[i] = Math.max(target.stars[i], change.stars | 0)
+    target.best[i] = Math.max(target.best[i], change.best | 0)
+    target.medals[i] ||= change.medal === true
+  }
+  if (change.day && change.day >= target.day) {
+    target.daily = change.day === target.day ? Math.max(target.daily, change.daily) : change.daily
+    target.day = change.day
+  }
+  if (change.record) target.record = Math.max(target.record, change.record)
+}
+
+function read(key) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(data))
+    return JSON.parse(localStorage.getItem(key))
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+  }
+}
+
+// Stage changes synchronously so an immediate reload cannot cancel a queued save.
+// A unique key per change lets the lock holder remove just the entries it read.
+let sequence = 0
+const writer = crypto.getRandomValues(new Uint32Array(2)).join('-')
+function pendingKeys() {
+  return Object.keys(localStorage)
+    .filter((key) => key.startsWith(pendingPrefix))
+    .sort()
+}
+function snapshot(keys) {
+  // A concurrent flush writes the base before removing the entries.
+  const changes = keys.map(read)
+  const current = decode(read(storageKey))
+  for (const change of changes) if (change) merge(current, change)
+  return changes.length ? decode(current) : current
+}
+let scheduled = false
+let locks
+try {
+  locks = navigator.locks
+} catch {
+  // A restricted origin may allow storage but deny access to the lock manager.
+}
+async function scheduleSave() {
+  if (scheduled) return
+  scheduled = true
+  try {
+    await locks.request(storageKey, () => {
+      scheduled = false
+      const keys = pendingKeys()
+      if (!keys.length) return
+      localStorage.setItem(storageKey, JSON.stringify(snapshot(keys)))
+      for (const key of keys) localStorage.removeItem(key)
+    })
+  } catch {
+    scheduled = false
+    locks = null
+  }
+}
+function load(fallback) {
+  try {
+    const keys = pendingKeys()
+    const current = snapshot(keys)
+    if (keys.length && locks) scheduleSave()
+    return current
+  } catch {
+    memoryOnly = true
+    return fallback
+  }
+}
+let data = load(decode(null))
+
+// Without Web Locks keep the independent changes instead of racing on one save.
+// Discard an older entry only if this change includes all of its progress.
+function supersedes(next, old) {
+  if (!old) return true
+  if (old.last !== undefined && next.last === undefined) return false
+  if (old.level !== undefined)
+    return (
+      next.level === old.level &&
+      next.stars >= old.stars &&
+      next.best >= old.best &&
+      (!old.medal || next.medal)
+    )
+  if (old.last !== undefined) return true
+  if (old.day) return next.day > old.day || (next.day === old.day && next.daily >= old.daily)
+  if (old.record !== undefined) return next.record >= old.record
+  return Object.keys(old).every((key) => Object.hasOwn(next, key))
+}
+function persist(change) {
+  merge(data, change)
+  if (memoryOnly) return
+  try {
+    const keys = pendingKeys()
+    // Resolve the level guard before pruning the entries that led to that level.
+    if (!locks && change.from !== undefined) {
+      if (snapshot(keys).last !== change.from) {
+        if (change.level === undefined) return
+        delete change.last
+        delete change.saved
+      }
+      delete change.from
+    }
+    const latest = Number(keys.at(-1)?.slice(pendingPrefix.length).split('-')[0]) || 0
+    sequence = Math.max(sequence, latest) + 1
+    const key = pendingPrefix + String(sequence).padStart(16, '0') + '-' + writer
+    localStorage.setItem(key, JSON.stringify(change))
+    if (locks) scheduleSave()
+    else {
+      for (const previous of keys) {
+        if (supersedes(change, read(previous))) localStorage.removeItem(previous)
+      }
+    }
   } catch {
     memoryOnly = true
   }
 }
-const total = () => data.stars.reduce((s, n) => s + n, 0)
-const frontier = () => (data.stars.indexOf(0) === -1 ? 29 : data.stars.indexOf(0))
-if (!(total() >= unlock[data.skin])) data.skin = 0
+
+function syncProgress() {
+  if (memoryOnly) return
+  const skin = data.skin
+  data = load(data)
+  soundButton()
+  document.body.classList.toggle('still', data.still)
+  if (data.skin !== skin) game.repaint()
+}
+
 let game,
   level,
   seed,
@@ -228,9 +352,7 @@ let assisted = false,
 function saveMoves() {
   if (mode !== 'story' || !game.snapshot || ended) return
   const moves = game.snapshot()
-  data.saved = moves ? { level, moves, assisted } : null
-  data.last = level
-  persist()
+  persist({ from: level, last: level, saved: moves ? { level, moves, assisted } : null })
 }
 function clearResult() {
   ended = false
@@ -239,6 +361,7 @@ function clearResult() {
   $('#actions').hidden = false
 }
 function resumeMoves() {
+  if (ended && mode === 'story') persist({ last: level, saved: null })
   clearResult()
   assisted = true
 }
@@ -247,8 +370,7 @@ function restoreMoves() {
   if (game.restore(data.saved.moves)) {
     assisted = !!data.saved.assisted
   } else {
-    data.saved = null
-    persist()
+    persist({ last: level, saved: null })
   }
 }
 function bindSwipe(step) {
@@ -323,8 +445,7 @@ function soundButton() {
   $('#sound').setAttribute('aria-pressed', String(data.volume))
 }
 function sound() {
-  data.volume = !data.volume
-  persist()
+  persist({ volume: !data.volume })
   soundButton()
   cue('pick')
 }
@@ -355,9 +476,8 @@ function help() {
     input.type = 'checkbox'
     input.checked = data[key]
     input.onchange = () => {
-      data[key] = input.checked
+      persist({ [key]: input.checked })
       document.body.classList.toggle('still', data.still)
-      persist()
     }
     l.append(input, label)
     content.append(l)
@@ -387,8 +507,7 @@ function locker() {
   )
   Rules.skins.forEach((s, i) => {
     const b = button(s, () => {
-      data.skin = i
-      persist()
+      persist({ skin: i })
       hide()
       game.repaint()
     })
@@ -477,11 +596,7 @@ function start(i, m = 'story', n = 0, reset = false) {
   clearResult()
   assisted = false
   board = Rules.make(i, n)
-  if (mode === 'story') {
-    if (reset || data.saved?.level !== i) data.saved = null
-    data.last = i
-    persist()
-  }
+  if (mode === 'story' && (reset || data.last !== i)) persist({ last: i, saved: null })
   const hash =
     m === 'story'
       ? ''
@@ -596,16 +711,14 @@ function resultCard() {
   else if (!storyMode) alt = button('Campaign', () => start(Math.min(data.last, frontier())))
   else if (!count && game.arcade)
     alt = button(data.slow ? 'Normal aim' : 'Slow aim', () => {
-      data.slow = !data.slow
-      persist()
+      persist({ slow: !data.slow })
       repeat()
     })
   else alt = button('Replay', repeat)
   row(main, alt)
   if (reward >= 0) {
     const equip = button('', () => {
-      data.skin = reward
-      persist()
+      persist({ skin: reward })
       game.repaint()
       cue('pick')
       equip.querySelector('span').textContent = 'Equipped · ' + Rules.skins[reward]
@@ -667,31 +780,30 @@ function finish(count, value, title, summary, note = '') {
   let medal = false,
     record = false
   if (mode === 'story') {
-    data.saved = null
     if (count) {
       record = value > data.best[level] && data.best[level] > 0
-      data.stars[level] = Math.max(data.stars[level], count)
-      data.best[level] = Math.max(data.best[level], value)
       medal = count === 3 && !assisted && (!game.expert || game.expert())
-      if (medal) data.medals[level] = true
-      else if (count === 3 && !data.medals[level]) note = 'Try for ◆ ' + game.medal + '. ' + game.medalTip
-      if (level < 29) data.last = level + 1
-    }
+      if (!medal && count === 3 && !data.medals[level]) note = 'Try for ◆ ' + game.medal + '. ' + game.medalTip
+      persist({
+        level,
+        stars: count,
+        best: value,
+        medal,
+        from: level,
+        last: Math.min(29, level + 1),
+        saved: null,
+      })
+    } else persist({ from: level, last: level, saved: null })
     liveRating(count)
   }
   if (mode === 'daily' && count && String(seed) === today().replaceAll('-', '')) {
-    if (data.day !== today()) {
-      data.daily = 0
-      data.day = today()
-    }
-    record = value > data.daily
-    data.daily = Math.max(data.daily, value)
+    record = value > (data.day === today() ? data.daily : 0)
+    persist({ day: today(), daily: value })
   }
   if (mode === 'endless') {
     record = value > data.record
-    data.record = Math.max(data.record, value)
+    persist({ record: value })
   }
-  persist()
   cue(count ? 'win' : 'miss')
   const reward = unlock.findIndex((n) => before < n && n <= total())
   outcome = { count, title, summary, note, reward, record, medal }
@@ -757,6 +869,12 @@ function boot(api) {
     })
     observer.observe($('#stage'))
   }
+  window.addEventListener('storage', (event) => {
+    if (event.key === storageKey || (!locks && event.key?.startsWith(pendingPrefix))) syncProgress()
+  })
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) syncProgress()
+  })
   window.addEventListener('hashchange', openLink)
   openLink()
 }
