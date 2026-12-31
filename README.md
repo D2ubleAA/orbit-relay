@@ -14,7 +14,7 @@ A lighthouse is sending a faint signal across space. Fly Nova’s ship from plan
 
 ## Your first flight
 
-Tap the sky once to launch. When the dotted line crosses a planet, tap again. Blue is worth **1** and gold is worth **3**. A center hit adds a point. Score **5** to light the first relay.
+Tap the sky once to launch. When a planet’s rim lights up, tap again. Blue is worth **1** and gold is worth **3**. A center hit adds a point. Score **5** to light the first relay.
 
 | Mode | What to try |
 | --- | --- |
@@ -23,7 +23,9 @@ Tap the sky once to launch. When the dotted line crosses a planet, tap again. Bl
 | Endless | Keep jumping on one hull until the first miss. |
 | Skins | Collect up to 90 stars to unlock all eight looks. |
 
-undefined **R** restarts and **M** toggles sound. The game also supports reduced motion.
+Earn **◆ Golden orbit** by finishing a relay without a miss, landing only on gold planets and hitting at least one center. The big blue planet is a safer way to finish if you’re chasing a clear instead.
+
+Tap the sky, click Jump or press **Space** with the play area focused. **P** pauses and resumes. You can turn on **Slow aim** in Help. **R** restarts and **M** toggles sound. The game also supports reduced motion.
 
 ## Play offline
 
@@ -41,7 +43,7 @@ npx --no-install playwright install chromium firefox webkit
 npm test
 ```
 
-Geometry tests check that both target centers remain reachable as planets drift. The campaign test earns all 90 stars in Chromium. Browser checks cover touch at 320 pixels and keyboard and mouse at 1024 pixels in Chromium, Firefox and WebKit. CI repeats those checks against an extracted ZIP.
+Geometry tests check that both target centers remain reachable as planets drift. The campaign test earns all 90 stars in Chromium. Browser checks cover touch at 320 pixels and keyboard and mouse at 1024 pixels in Chromium, Firefox and WebKit. Regression tests cover rotation, older saves and a long press in reduced motion. CI repeats the browser checks against an extracted ZIP.
 
 ## License
 

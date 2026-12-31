@@ -6,6 +6,29 @@ import { runInNewContext } from 'node:vm'
 const docs = new URL('../docs/', import.meta.url)
 const read = (f) => readFile(new URL(f, docs), 'utf8')
 const Rules = runInNewContext((await read('math.js')) + '\n' + (await read('rules.js')) + '\nRules')
+test('each triple pays once and grazes and misses break a streak', () => {
+  let count = 0,
+    total = 0
+  for (const core of [true, true, false, true, true, true, true, true, true, true]) {
+    const { chain, extra } = Rules.bonus(count, { core })
+    total += extra
+    count = chain
+  }
+  assert.equal(total, 6)
+  assert.equal(count, 1)
+  assert.equal(Rules.bonus(2, { target: null, core: false }).chain, 0)
+})
+test('relays change formation without shifting the base during endless play', () => {
+  const layouts = new Set()
+  for (let i = 0; i < 30; i++) {
+    const b = Rules.make(i)
+    const before = JSON.stringify(Rules.formation(b))
+    layouts.add(before)
+    b.level = 29
+    assert.equal(JSON.stringify(Rules.formation(b)), before)
+  }
+  assert.ok(layouts.size >= 5)
+})
 test('the offline payload stays below 50 KiB over gzip', async () => {
   let size = 0
   for (const name of await readdir(docs)) {
@@ -38,7 +61,7 @@ for (let i = 0; i < 30; i++) {
     for (const seed of [0, 20261231, 872362]) {
       const b = Rules.make(i, seed)
       let base = 0,
-        from = [200, 319],
+        from = Rules.formation(b)[0],
         points = 0
       for (let hop = 0; hop < 20; hop++) {
         const w = Rules.world(b, hop, base, from)

@@ -1,5 +1,8 @@
 'use strict'
 const Flight = (() => {
+  const campaign = () => mode === 'story' || mode === 'challenge'
+  let chain = 0,
+    golds = 0
   let w,
     base,
     from,
@@ -82,20 +85,19 @@ const Flight = (() => {
   function start() {
     phase = 'ready'
     base = 0
-    from = [200, 319]
+    chain = golds = 0
+    from = Rules.formation(board)[0]
     hops = cores = points = 0
     lives = board.lives
     if (mode === 'endless') {
       text('#name', 'Free flight')
-      text('#objective', 'One ship. No safety net. Chain as many jumps as you can.')
+      text('#objective', 'One ship. Keep jumping. Three centers in a row earn +3.')
     } else if (mode === 'daily')
-      text('#objective', 'One ship. Score as many points as possible on today’s route.')
+      text('#objective', 'One ship. Chase today’s best. Chain three centers for +3.')
     else
       text(
         '#objective',
-        'Score ' +
-          board.goal +
-          ' points. Jump when the dotted line crosses a planet. Hit its center for +1 extra.',
+        'Score ' + board.goal + ' points. Jump when a rim lights up. Three centers in a row add +3.',
       )
     $('#stage').innerHTML =
       '<button id="sky" aria-label="Start flying">' +
@@ -114,15 +116,16 @@ const Flight = (() => {
           '<g id="arm"><path d="M50 0H415" fill="none" stroke="#fff9cd" stroke-width="2.6" stroke-dasharray="2 7" stroke-linecap="round"/><g id="ship"></g></g>',
         '0 0 400 400',
       ) +
-      '</button><div class="prompt">Tap to launch</div>'
+      '</button><div class="prompt">Tap to launch</div><div id="chain" aria-label="Center streak">STREAK<i></i><i></i><i></i></div>'
     sky = $('#sky')
     prompt = $('.prompt')
     arm = $('#arm')
     ship = $('#ship')
     targets = [...document.querySelectorAll('.planet')]
     trail = $('#trail')
-    sky.onclick = fire
+    bindFire(sky)
     actions(['pause', 'Pause', pause], ['restart', 'Reset', again], ['play', 'Launch', fire, true])
+    bindFire($('#play'))
     say(
       [
         'Blue +1 · Gold +3 · Center +1 extra',
@@ -136,13 +139,16 @@ const Flight = (() => {
     hud()
   }
   function hud() {
-    const endless = mode !== 'story'
+    const endless = !campaign()
+    const badge = $('#chain')
+    badge.setAttribute('aria-label', chain + ' of 3 centers in a row')
+    badge.querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', i < chain))
     stats(
       [
         ['Points', points, endless ? 0 : board.goal],
         ['Jumps', hops],
         [
-          endless ? 'Best' : 'Hulls',
+          endless ? 'Best' : 'Ships',
           endless
             ? Math.max(
                 points,
@@ -171,7 +177,7 @@ const Flight = (() => {
     trail.setAttribute('stroke', tones[data.skin])
   }
   function setup() {
-    if (mode !== 'story') board.level = Math.min(29, level + Math.floor(hops / 3))
+    if (!campaign()) board.level = Math.min(29, level + Math.floor(hops / 3))
     time = 0
     w = Rules.world(board, hops, base, from)
     arm.firstElementChild.setAttribute('opacity', '1')
@@ -182,57 +188,112 @@ const Flight = (() => {
   }
   function aim() {
     Rules.locate(board, w, time)
-    w.targets.forEach((t, i) =>
-      targets[i].setAttribute('transform', 'translate(' + t.x + ' ' + t.y + ') scale(' + t.r / 45 + ')'),
-    )
+    const lock = Rules.shoot(w)
+    w.targets.forEach((t, i) => {
+      if (time === 0 || board.level >= 6) {
+        targets[i].setAttribute('transform', 'translate(' + t.x + ' ' + t.y + ') scale(' + t.r / 45 + ')')
+      }
+      const state = lock.target === t ? (lock.core ? 'core' : 'hit') : ''
+      if (targets[i].dataset.lock !== state) targets[i].dataset.lock = state
+    })
+    arm.firstElementChild.setAttribute('stroke', lock.core ? '#ffee65' : lock.target ? '#a2ffeb' : '#fff9cd')
     arm.setAttribute(
       'transform',
       'translate(' + from.join(' ') + ') rotate(' + (w.angle * 180) / Math.PI + ')',
     )
   }
+  function missTrace() {
+    if (quiet()) return
+    const [x, y] = from
+    const line = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    line.setAttribute('d', 'M' + x + ' ' + y + 'l' + 460 * Math.cos(w.angle) + ' ' + 460 * Math.sin(w.angle))
+    line.setAttribute('class', 'missed')
+    trail.after(line)
+    setTimeout(() => line.remove(), 800)
+  }
   function settle() {
     phase = 'aim'
+    const result = Rules.bonus(chain, shot)
+    chain = result.chain
     if (shot.target) {
       const t = shot.target
       hops++
-      points += shot.value
+      points += shot.value + result.extra
       cores += Number(shot.core)
+      golds += Number(t.value === 3)
       trail.setAttribute('d', 'M' + from.join(' ') + 'L' + t.x + ' ' + t.y)
       base = t.id
       from = [t.x, t.y]
       burst(t.x / 4, t.y / 4)
-      cue('pick')
-      say((shot.core ? 'Bullseye! ' : 'Landed! ') + '+' + shot.value + ' points · ' + cores + ' clean hits')
+      flash(t.x / 4, t.y / 4, result.extra ? 'TRIPLE +' + (shot.value + result.extra) : '+' + shot.value)
+      cue(result.extra ? 'win' : 'pick')
+      say(
+        result.extra
+          ? 'Three centers! +3 bonus points.'
+          : shot.core
+            ? 'Bullseye! +' + shot.value + ' · ' + (3 - chain) + ' more for a bonus'
+            : 'Landed! +' +
+              shot.value +
+              (shot.value === 1 ? ' point' : ' points') +
+              ' · Aim for the bright center.',
+      )
       setup()
     } else {
       lives--
       cue('miss')
-      say('Missed! ' + lives + (lives === 1 ? ' hull left.' : ' hulls left.'))
+      missTrace()
+      say('Miss! ' + lives + (lives === 1 ? ' ship left.' : ' ships left.') + ' Watch for the bright rim.')
       setup()
     }
-    const won = mode === 'story' && points >= board.goal
+    const won = campaign() && points >= board.goal
     if (won || lives === 0) {
       phase = 'done'
+      stop()
       const rating = won
         ? 1 + Number(lives === 3) + Number(lives === 3 && cores > 0)
-        : mode === 'story'
+        : campaign()
           ? 0
           : Number(points > 0)
       finish(
         rating,
         points,
-        won ? 'Relay online!' : mode === 'story' ? 'Signal lost' : 'Flight complete',
-        points + ' points · ' + hops + ' jumps',
+        won ? 'Relay online!' : campaign() ? 'Signal lost' : 'Flight complete',
+        points + (points === 1 ? ' point' : ' points') + ' · ' + hops + (hops === 1 ? ' jump' : ' jumps'),
         won
           ? rating === 3
             ? 'Perfect transmission.'
-            : 'For three stars, never miss and hit at least one center.'
-          : mode === 'story'
-            ? 'Try a blue target first. Slow aim is available under Help.'
-            : cores + ' center hits. Try a gold planet for three points.',
+            : rating === 2
+              ? 'One center hit on a clean flight earns the third star.'
+              : 'Finish without a miss for two stars.'
+          : campaign()
+            ? 'Only ' + (board.goal - points) + ' to go. Try Slow aim in Help.'
+            : cores + (cores === 1 ? ' center hit.' : ' center hits.') + ' Link three for a +3 bonus.',
       )
-    }
+    } else if (campaign()) liveRating(points ? 1 + Number(lives === 3) + Number(lives === 3 && cores > 0) : 0)
     hud()
+  }
+  // Fire on the visible line at contact. Swallow only the matching release click.
+  function bindFire(el) {
+    let consumed = false
+    el.onpointerdown = (e) => {
+      consumed = false
+      if (e.button !== 0 || !e.isPrimary || phase === 'ready' || phase === 'paused' || phase === 'done')
+        return
+      consumed = true
+      // The press may open the result dialog before the browser focuses the sky.
+      // Keep focus on Replay so that Enter works with instant landings too.
+      e.preventDefault()
+      el.focus({ preventScroll: true })
+      if (phase === 'aim') fire()
+    }
+    el.onpointercancel = () => {
+      consumed = false
+    }
+    el.onclick = (e) => {
+      const skip = consumed && e.detail > 0
+      consumed = false
+      if (!skip) fire()
+    }
   }
   function tick(now) {
     const dt = prev ? Math.min(0.055, Math.max(0, now - prev) / 1000) : 0
@@ -258,10 +319,10 @@ const Flight = (() => {
   function fire() {
     if (phase === 'done') {
       again()
-      return
     }
-    if (phase === 'flying' || document.hidden) return
+    if (phase === 'flying' || document.hidden || dialog.open) return
     if (phase !== 'aim') {
+      if (phase === 'paused') say('Aim for a lit rim. Three centers earn +3.')
       phase = 'aim'
       prev = 0
       hud()
@@ -305,6 +366,10 @@ const Flight = (() => {
   }
   return {
     start,
+    launch: fire,
+    expert: () => golds === hops,
+    medal: 'Golden orbit',
+    medalTip: 'Hit only gold planets, with at least one center and no misses.',
     pause,
     stop,
     actor,
@@ -314,7 +379,7 @@ const Flight = (() => {
     scenery,
     daily: 'flight',
     keys: 'Space to jump · P pause · R restart · M sound',
-    help: '<p>Launch, then tap anywhere on the sky as the dotted line touches a planet. Blue scores one, gold three. The bright center adds a point.</p><p>Meet the target to light the relay. Finish without a miss for two stars. Add a center hit for three.</p><p>Daily and endless flights end at the first miss. The meter counts groups of ten jumps.</p>',
+    help: '<p>Launch, then tap anywhere on the sky as the dotted line touches a planet. Blue scores one, gold three. A glowing rim means you’re on target. The bright center adds one. Three centers in a row earn three more points.</p><p>Meet the target to light the relay. Finish without a miss for two stars. Add a center hit for three.</p><p>Daily and endless flights end at the first miss. The meter counts groups of ten jumps.</p>',
     lore: [
       'Nova finds a note taped to the cockpit. If you see a light, follow it.',
       'Under the static, someone is counting waves.',

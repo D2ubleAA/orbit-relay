@@ -57,17 +57,50 @@ const Rules = (() => {
   ]
   const make = (level, seed = 0) => ({
     level,
+    layout: level,
     seed,
     goal: 5 + level + Math.floor(level / 6),
     lives: seed ? 1 : 3,
   })
-  function world(b, hops, base, from) {
+  // Keep the first launch familiar. Later relays rotate and reshape the
+  // triangle without moving the planet where the player just landed.
+  function formation(b) {
+    const shapes = [
+      [
+        [200, 319],
+        [83, 97],
+        [315, 92],
+      ],
+      [
+        [248, 310],
+        [85, 161],
+        [291, 96],
+      ],
+      [
+        [91, 303],
+        [147, 96],
+        [308, 249],
+      ],
+      [
+        [299, 263],
+        [86, 220],
+        [255, 95],
+      ],
+      [
+        [175, 311],
+        [89, 113],
+        [312, 154],
+      ],
+    ]
+    const level = b.layout ?? b.level
+    const group = level < 2 ? 0 : (level - 1 + b.seed) % shapes.length
+    const flip = level >= 5 && Math.floor(level / 5) % 2
+    // Reserve room above a drifting planet for the center streak.
+    return shapes[group].map(([x, y]) => [flip ? 400 - x : x, level < 2 ? y : Math.max(114, y)])
+  }
+  function world(b, hops, base, from = formation(b)[base]) {
     const rand = random(b.seed * 397 + b.level * 1489 + 100 + hops * 37)
-    const v = [
-      [200, 319],
-      [83, 97],
-      [315, 92],
-    ].map(([x, y], i) => (i === base ? from : [x + rand(32) - 16, y + rand(26) - 13]))
+    const v = formation(b).map(([x, y], i) => (i === base ? from : [x + rand(32) - 16, y + rand(26) - 13]))
     const ids = [(base + 1) % 3, (base + 2) % 3]
     if (rand(2)) ids.reverse()
     const targets = ids.map((i, k) => ({
@@ -114,6 +147,10 @@ const Rules = (() => {
     }
     return { target: null, core: false, value: 0 }
   }
+  function bonus(chain, shot) {
+    if (!shot.core) return { chain: 0, extra: 0 }
+    return chain === 2 ? { chain: 0, extra: 3 } : { chain: chain + 1, extra: 0 }
+  }
   return {
     id,
     title,
@@ -121,6 +158,8 @@ const Rules = (() => {
     names,
     skins,
     make,
+    bonus,
+    formation,
     world,
     locate,
     shoot,

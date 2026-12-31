@@ -75,3 +75,60 @@ body[data-chapter='4'] {
 #meter i {
   height: 6px;
 }
+#chain {
+  position: absolute;
+  pointer-events: none;
+  padding: 2px 9px;
+  border-radius: 20px;
+  background: #100e30d6;
+  top: 1.75%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: 0.13em;
+  font-weight: 780;
+  font-size: clamp(10px, 1vw, 12px);
+  color: #e1e4ff;
+}
+#chain i {
+  display: block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #c6cafa40;
+}
+#chain .on {
+  background: #ffde67;
+  box-shadow: 0 0 8px #f8c460;
+}
+.planet[data-lock='hit'] circle:first-child {
+  stroke: #adffed;
+  stroke-width: 3;
+  opacity: 1;
+}
+.planet[data-lock='core'] circle:first-child {
+  stroke: #ffe780;
+  stroke-width: 5;
+  opacity: 1;
+  stroke-dasharray: 12 4;
+}
+.planet[data-lock='core'] circle:nth-of-type(4) {
+  opacity: 1;
+}
+.missed {
+  fill: none;
+  stroke: #ff9e9d;
+  stroke-width: 2;
+  stroke-dasharray: 7 4;
+  animation: fade-line 0.8s ease-out both;
+}
+@keyframes fade-line {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

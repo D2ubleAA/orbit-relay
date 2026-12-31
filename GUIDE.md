@@ -6,13 +6,13 @@ Open `index.html` in the extracted folder to play offline, or [play in your brow
 
 ## First move
 
-Tap the sky once to launch. When the dotted line crosses a planet, tap again. Blue is worth **1** and gold is worth **3**. A center hit adds a point. Score **5** to light the first relay.
+Tap the sky once to launch. When a planet’s rim lights up, tap again. Blue is worth **1** and gold is worth **3**. A center hit adds a point. Score **5** to light the first relay.
 
 ## Find the window
 
-- **Blue** is a big target worth one point. **Gold** is a smaller target worth three. The faint ring outside the planet does not count.
-- Aim through the bright middle third of a planet to score a bonus point. Two centered gold landings can finish the first relay.
-- A missed jump costs one hull. You keep your points and try again from the last planet. Losing all three hulls ends a campaign flight.
+- **Blue** is a big target worth one point. **Gold** is a smaller target worth three. A lit rim means the line is inside the planet. A dashed gold rim means you’re lined up with its center.
+- Aim through the bright middle third of a planet to score a bonus point. Each center fills a dot above the planets. Three in a row pay **3 extra points** and start a fresh streak. A miss or an off-center landing breaks the chain.
+- A missed jump costs one ship. You keep your points and try again from the last planet. Losing all three ships ends a campaign flight.
 - Reach the target for one star. Do it without a miss for two. Add a center hit on that clean run for three.
 
 ## Five chapters
@@ -29,12 +29,18 @@ Tap the sky once to launch. When the dotted line crosses a planet, tap again. Bl
 
 ## Controls
 
-Tap the sky, click Jump or press **Space** with the play area focused. Press **P** to pause or resume. Switching away pauses a flight. Open **?** for Slow aim. Reduce motion removes the flight animation and slows the sweep.
+Tap the sky, click Jump or press **Space** with the play area focused. Once you launch, the game checks your aim on contact. Press **P** to pause or resume. Switching away pauses a flight. Open **?** for Slow aim. Reduce motion removes the flight animation and slows the sweep.
+
+## One more run
+
+Earn **◆ Golden orbit** by finishing a relay without a miss, landing only on gold planets and hitting at least one center. The big blue planet is a safer way to finish if you’re chasing a clear instead.
+
+On the result card, press **Enter** for the main action. You can equip a new skin right there. If you close the card, use **Results** to open it again.
 
 ## Your progress
 
 Each game has five chapters, 30 levels, 90 stars and eight skins. Earn campaign stars to unlock new looks at 3, 8, 15, 24, 36, 54 and 75 stars. Replaying a level keeps your best star rating. Outfits change the art and leave the rules alone.
 
-Use **Daily** for the UTC challenge. Share copies a result and a link. On browsers that block clipboard access, copy the selected text yourself. The link opens the challenge for a daily or random board. Campaign links open the game with the recipient’s own progress.
+Use **Daily** for the UTC challenge. **Share** copies your result and a link. If the browser blocks clipboard access, copy the selected text. A campaign link opens that exact level as a guest challenge, even if the recipient hasn’t unlocked it. Guest attempts leave campaign progress alone. Daily and endless flights include the seed in the link.
 
 Click the game logo for the current chapter’s story. Press **M** to toggle sound and **R** to restart. Open **?** for motion settings. Sound starts off. Settings and progress stay in this browser when local storage is available. The downloaded copy and the website may have separate saves. Clearing site data removes local progress.

@@ -1,6 +1,6 @@
 {
   "name": "orbit-relay",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "description": "Jump between planets with one tap. Light 30 star relays, chase clean landings and see how far you can fly in endless mode.",
   "license": "ISC",

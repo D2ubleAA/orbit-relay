@@ -30,7 +30,7 @@ const stars = (n) => '★'.repeat(n) + '☆'.repeat(3 - n)
 const today = () => new Date().toISOString().slice(0, 10)
 const dialog = $('dialog'),
   content = $('#content')
-const tones = ['#ff9956', '#ff7047', '#46eac7', '#b495ff', '#ffdb62', '#586fa0', '#e9faff', '#ff79b4']
+const tones = ['#ff9956', '#ffe254', '#46eac7', '#b495ff', '#ffdb62', '#586fa0', '#e9faff', '#ff79b4']
 const unlock = [0, 3, 8, 15, 24, 36, 54, 75]
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const quiet = () => reduced.matches || data.still
@@ -46,6 +46,8 @@ let data = {
   day: '',
   daily: 0,
   record: 0,
+  medals: Array(30).fill(false),
+  saved: null,
 }
 let memoryOnly = false
 try {
@@ -56,6 +58,18 @@ try {
         data[k] = data[k].map((_, i) => Math.min(k === 'stars' ? 3 : 1e6, Math.max(0, saved[k][i] | 0)))
     for (const k of ['volume', 'still', 'slow']) data[k] = saved[k] === true
     for (const k of ['skin', 'record', 'last', 'daily']) data[k] = Math.max(0, saved[k] | 0)
+    if (Array.isArray(saved.medals))
+      data.medals = data.medals.map((_, i) => saved.medals[i] === true && data.stars[i] === 3)
+    const checkpoint = saved.saved
+    if (
+      checkpoint &&
+      Number.isInteger(checkpoint.level) &&
+      checkpoint.level === data.last &&
+      Array.isArray(checkpoint.moves) &&
+      checkpoint.moves.length <= 24 &&
+      checkpoint.moves.every(Number.isInteger)
+    )
+      data.saved = checkpoint
     if (typeof saved.day === 'string') data.day = saved.day
   }
 } catch {
@@ -169,6 +183,129 @@ function stats(items, n, max, danger = false) {
   $('#meter').innerHTML = repeat(max, (i) => '<i class="' + (i < n ? 'full' : '') + '"></i>')
   $('#meter').classList.toggle('danger', danger)
 }
+// Only replace artwork that changed. Adjacent steps animate from the previous tile.
+function paint(c, art) {
+  if (c.lastArt !== art) {
+    c.innerHTML = svg(art)
+    c.lastArt = art
+  }
+}
+function travel(cells, from, to, cols) {
+  if (quiet() || from === undefined || from === to || !cells[to]?.animate) return
+  const dx = (from % cols) - (to % cols),
+    dy = Math.floor(from / cols) - Math.floor(to / cols)
+  if (Math.abs(dx) + Math.abs(dy) !== 1) return
+  cells[to]
+    .querySelector('svg')
+    .animate(
+      [
+        { transform: 'translate(' + dx * 105 + '%,' + dy * 105 + '%) scale(.91)' },
+        { transform: 'translate(0,0) scale(1)' },
+      ],
+      { duration: 138, easing: 'cubic-bezier(.15,.75,.32,1)' },
+    )
+}
+function flash(x, y, label) {
+  if (quiet()) return
+  const el = document.createElement('span')
+  el.className = 'float-score'
+  el.textContent = label
+  el.style.left = Math.max(14, Math.min(x, 86)) + '%'
+  el.style.top = Math.max(18, Math.min(y, 92)) + '%'
+  el.setAttribute('aria-hidden', 'true')
+  $('#stage').append(el)
+  setTimeout(() => el.remove(), 720)
+}
+function liveRating(n) {
+  if (mode !== 'story') return
+  const node = $('#stars')
+  node.textContent = stars(n)
+  node.title = 'On this attempt · ' + n + ' / 3'
+  node.setAttribute('aria-label', node.title)
+}
+let assisted = false,
+  outcome = null
+function saveMoves() {
+  if (mode !== 'story' || !game.snapshot || ended) return
+  const moves = game.snapshot()
+  data.saved = moves ? { level, moves, assisted } : null
+  data.last = level
+  persist()
+}
+function clearResult() {
+  ended = false
+  outcome = null
+  $('#endbar')?.remove()
+  $('#actions').hidden = false
+}
+function resumeMoves() {
+  clearResult()
+  assisted = true
+}
+function restoreMoves() {
+  if (mode !== 'story' || !game.restore || data.saved?.level !== level) return
+  if (game.restore(data.saved.moves)) {
+    assisted = !!data.saved.assisted
+  } else {
+    data.saved = null
+    persist()
+  }
+}
+function bindSwipe(step) {
+  const stage = $('#stage')
+  let down = null,
+    suppress = false
+  stage.addEventListener(
+    'pointerdown',
+    (e) => {
+      suppress = false
+      down = e.isPrimary && e.pointerType !== 'mouse' ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null
+    },
+    true,
+  )
+  stage.addEventListener(
+    'pointercancel',
+    () => {
+      down = null
+    },
+    true,
+  )
+  stage.addEventListener(
+    'pointerup',
+    (e) => {
+      const tile = e.target.closest('.cell:disabled')
+      if (
+        !ended &&
+        tile &&
+        e.isPrimary &&
+        e.button === 0 &&
+        (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) < 25)
+      ) {
+        game.explain?.(tile)
+      }
+      if (!down || down.id !== e.pointerId) return
+      const x = e.clientX - down.x,
+        y = e.clientY - down.y
+      down = null
+      if (Math.max(Math.abs(x), Math.abs(y)) < 25) return
+      suppress = true
+      if (Math.abs(x) > 1.3 * Math.abs(y)) step(Math.sign(x), 0)
+      else if (Math.abs(y) > 1.3 * Math.abs(x)) step(0, Math.sign(y))
+    },
+    true,
+  )
+  stage.addEventListener(
+    'click',
+    (e) => {
+      if (suppress && e.detail) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+      suppress = false
+    },
+    true,
+  )
+}
 function say(s) {
   text('#message', s)
 }
@@ -201,6 +338,11 @@ function help() {
     'How to play',
     chapterText() +
       game.help +
+      '<p>◆ ' +
+      game.medal +
+      ' · ' +
+      game.medalTip +
+      '</p>' +
       '<p>' +
       game.keys +
       '</p><p>Stars unlock skins. Progress stays in this browser.' +
@@ -267,6 +409,13 @@ function map() {
     '<p>' + total() + ' / 90 stars · ' + data.stars.filter(Boolean).length + ' of 30 cleared</p>',
   )
   row(button('Daily', daily), button(game.arcade ? 'Endless' : 'Random', extra))
+  if (data.saved && game.restore && data.saved.level <= frontier())
+    row(button('Resume level ' + (data.saved.level + 1), () => start(data.saved.level), true))
+  const tip = document.createElement('p')
+  tip.className = 'medals'
+  tip.textContent = '◆ ' + game.medal + ' · ' + data.medals.filter(Boolean).length + ' / 30'
+  tip.title = game.medalTip
+  content.append(tip)
   Rules.chapters.forEach(([s], k) => {
     const h = document.createElement('h3')
     h.textContent = k + 1 + ' · ' + s
@@ -280,7 +429,11 @@ function map() {
         i + 1 + ' ' + Rules.names[i] + ', ' + data.stars[i] + ' stars' + (b.disabled ? ', locked' : ''),
       )
       b.innerHTML += b.disabled ? icon('lock') : '<span>' + stars(data.stars[i]) + '</span>'
-      if (i === level && mode === 'story') b.className = 'current'
+      if (data.medals[i]) {
+        b.classList.add('mastered')
+        b.setAttribute('aria-label', b.getAttribute('aria-label') + ', ' + game.medal)
+      }
+      if (i === level && mode === 'story') b.classList.add('current')
       el.append(b)
     }
     content.append(h, el)
@@ -314,20 +467,31 @@ function extra() {
   const n = Math.floor(Math.random() * 899999) + 100000
   start(game.arcade ? 0 : n % 30, game.arcade ? 'endless' : 'random', n)
 }
-function start(i, m = 'story', n = 0) {
+function start(i, m = 'story', n = 0, reset = false) {
   hide()
   game.stop?.()
   level = i
   mode = m
   seed = n
   chapter = Math.floor(i / 6)
-  ended = false
+  clearResult()
+  assisted = false
   board = Rules.make(i, n)
   if (mode === 'story') {
+    if (reset || data.saved?.level !== i) data.saved = null
     data.last = i
     persist()
   }
-  const hash = m === 'story' ? '' : m === 'daily' ? '#daily=' + n : m === 'random' ? '#run=' + n : '#endless'
+  const hash =
+    m === 'story'
+      ? ''
+      : m === 'daily'
+        ? '#daily=' + n
+        : m === 'random'
+          ? '#run=' + n
+          : m === 'challenge'
+            ? '#level=' + (i + 1)
+            : '#endless=' + n
   try {
     history.replaceState(null, '', location.pathname + location.search + hash)
   } catch {}
@@ -340,22 +504,32 @@ function start(i, m = 'story', n = 0) {
         ? 'Daily · ' + String(n).replace(/(....)(..)(..)/, '$1-$2-$3')
         : m === 'random'
           ? 'Run ' + n
-          : 'Endless · Best ' + data.record,
+          : m === 'challenge'
+            ? 'Guest challenge · Level ' + (i + 1)
+            : 'Endless · Best ' + data.record,
   )
   text('#name', Rules.names[i])
-  text('#stars', m === 'story' ? stars(data.stars[i]) : '')
+  text('#stars', '')
+  $('#stars').removeAttribute('aria-label')
+  $('#stars').removeAttribute('title')
+  if (m === 'story') liveRating(0)
   $('#story').innerHTML = icon('story') + Rules.chapters[chapter][1]
   game.start()
+  if (!reset) restoreMoves()
 }
 function again() {
-  start(level, mode, seed)
+  start(level, mode, seed, true)
 }
 async function share(summary) {
-  const url = 'https://d2ubleaa.github.io/' + Rules.id + '/' + (location.hash || '')
+  const url =
+    'https://d2ubleaa.github.io/' +
+    Rules.id +
+    '/' +
+    (mode === 'story' ? '#level=' + (level + 1) : location.hash || '')
   const s =
     Rules.title +
     ' · ' +
-    (mode === 'story'
+    (mode === 'story' || mode === 'challenge'
       ? 'Level ' + (level + 1)
       : mode === 'daily'
         ? 'Daily ' + seed
@@ -368,7 +542,7 @@ async function share(summary) {
     url
   try {
     await navigator.clipboard.writeText(s)
-    text('#share', 'Copied!')
+    if ($('#share')) text('#share', 'Copied!')
   } catch {
     let t = $('textarea')
     if (!t) {
@@ -380,54 +554,153 @@ async function share(summary) {
     t.select()
   }
 }
+function resultCard() {
+  const { count, title, summary, note, reward, record, medal } = outcome
+  const storyMode = mode === 'story'
+  const ending = storyMode && level === 29 && count
+  const next = storyMode && count && !ending
+  const retry = game.recover && count < 3
+  const nextSkin = unlock.findIndex((n) => n > total())
+  const feedback = medal ? '◆ ' + game.medal : record ? 'New personal best' : ''
+  modal(
+    title,
+    (storyMode ? '<div class="rating">' + stars(count) + '</div>' : '') +
+      '<div class="summary">' +
+      summary +
+      '</div>' +
+      (feedback ? '<div class="kicker record">' + feedback + '</div>' : '') +
+      '<p>' +
+      (ending ? Rules.end : note) +
+      '</p>',
+  )
+  const forward = () => start(level + 1)
+  const recover = () => {
+    hide()
+    game.recover()
+  }
+  const repeat = () => {
+    again()
+    game.launch?.()
+  }
+  const main = next
+    ? button('Next level', forward, true)
+    : !count && retry
+      ? button('Undo move', recover, true)
+      : ending
+        ? button('Level map', map, true)
+        : button('Replay', repeat, true)
+  let alt
+  if (next && retry) alt = button(game.retryLabel, recover)
+  else if (mode === 'random') alt = button('New run', extra)
+  else if (mode === 'endless') alt = button('New flight', extra)
+  else if (!storyMode) alt = button('Campaign', () => start(Math.min(data.last, frontier())))
+  else if (!count && game.arcade)
+    alt = button(data.slow ? 'Normal aim' : 'Slow aim', () => {
+      data.slow = !data.slow
+      persist()
+      repeat()
+    })
+  else alt = button('Replay', repeat)
+  row(main, alt)
+  if (reward >= 0) {
+    const equip = button('', () => {
+      data.skin = reward
+      persist()
+      game.repaint()
+      cue('pick')
+      equip.querySelector('span').textContent = 'Equipped · ' + Rules.skins[reward]
+      equip.disabled = true
+      main.focus({ preventScroll: true })
+    })
+    equip.className = 'unlock'
+    equip.innerHTML =
+      svg(game.actor(reward)) +
+      '<span>' +
+      (data.skin === reward ? 'Equipped' : 'Equip new skin') +
+      ' · ' +
+      Rules.skins[reward] +
+      '</span>'
+    equip.disabled = data.skin === reward
+    content.append(equip)
+  } else if (storyMode && count && nextSkin > 0) {
+    const remaining = unlock[nextSkin] - total()
+    const label = document.createElement('div')
+    label.className = 'toward'
+    label.innerHTML =
+      svg(game.actor(nextSkin)) +
+      '<span>' +
+      remaining +
+      ' more ' +
+      (remaining === 1 ? 'star' : 'stars') +
+      ' for ' +
+      Rules.skins[nextSkin] +
+      '</span>'
+    content.append(label)
+  }
+  const copy = button('Share', () => share(summary + (storyMode ? ' ' + stars(count) : '')))
+  copy.id = 'share'
+  const options = []
+  if (!ending) options.push(button('Levels', map))
+  if (game.arcade && storyMode) options.push(button('Endless', extra))
+  if (!game.arcade && next && retry) options.push(button('Replay', repeat))
+  if (count || !storyMode) options.push(copy)
+  row(...options)
+  main.focus({ preventScroll: true })
+  const bar = $('#endbar') || document.createElement('div')
+  bar.id = 'endbar'
+  bar.className = 'row'
+  bar.replaceChildren(
+    button('Results', resultCard),
+    button(
+      next ? 'Continue' : retry ? game.retryLabel : 'Play again',
+      next ? forward : retry ? recover : repeat,
+      true,
+    ),
+  )
+  $('#actions').hidden = true
+  $('#actions').after(bar)
+}
 function finish(count, value, title, summary, note = '') {
   if (ended) return
   ended = true
   const before = total()
-  if (mode === 'story' && count) {
-    data.stars[level] = Math.max(data.stars[level], count)
-    data.best[level] = Math.max(data.best[level], value)
-    text('#stars', stars(data.stars[level]))
-    if (level < 29) data.last = level + 1
+  let medal = false,
+    record = false
+  if (mode === 'story') {
+    data.saved = null
+    if (count) {
+      record = value > data.best[level] && data.best[level] > 0
+      data.stars[level] = Math.max(data.stars[level], count)
+      data.best[level] = Math.max(data.best[level], value)
+      medal = count === 3 && !assisted && (!game.expert || game.expert())
+      if (medal) data.medals[level] = true
+      else if (count === 3 && !data.medals[level]) note = 'Try for ◆ ' + game.medal + '. ' + game.medalTip
+      if (level < 29) data.last = level + 1
+    }
+    liveRating(count)
   }
-  if (mode === 'daily' && count) {
+  if (mode === 'daily' && count && String(seed) === today().replaceAll('-', '')) {
     if (data.day !== today()) {
       data.daily = 0
       data.day = today()
     }
-    if (String(seed) === today().replaceAll('-', '')) data.daily = Math.max(data.daily, value)
+    record = value > data.daily
+    data.daily = Math.max(data.daily, value)
   }
-  if (mode === 'endless') data.record = Math.max(data.record, value)
+  if (mode === 'endless') {
+    record = value > data.record
+    data.record = Math.max(data.record, value)
+  }
   persist()
   cue(count ? 'win' : 'miss')
   const reward = unlock.findIndex((n) => before < n && n <= total())
-  const ending = mode === 'story' && level === 29 && count
-  const gold = count === 3
-  modal(
-    title,
-    (mode === 'story' ? '<div class="rating">' + stars(count) + '</div>' : '') +
-      '<div class="summary">' +
-      summary +
-      '</div><p>' +
-      (ending ? Rules.end : note) +
-      '</p>' +
-      (reward >= 0 ? '<p class="kicker">New skin · ' + Rules.skins[reward] + '</p>' : ''),
-  )
-  const next = mode === 'story' && count && !ending
-  const replay = button('Replay', again, !next)
-  row(
-    ...(next ? [button('Next level', () => start(level + 1), true)] : []),
-    replay,
-    ...(mode === 'random' ? [button('New run', extra)] : []),
-  )
-  const copy = button('Share', () => share(summary + (mode === 'story' ? ' ' + stars(count) : '')))
-  copy.id = 'share'
-  row(button('Levels', map), copy, ...(reward >= 0 ? [button('Skins', locker)] : []))
-  if (gold && !quiet()) burst(50, 42)
+  outcome = { count, title, summary, note, reward, record, medal }
+  resultCard()
   say(title + ' · ' + summary)
 }
 function boot(api) {
   game = api
+  if (api.swipe) bindSwipe(api.swipe)
   document.body.classList.toggle('still', data.still)
   for (const [id, label, fn] of [
     ['map', 'Levels', map],
@@ -454,7 +727,20 @@ function boot(api) {
     }
   })
   document.addEventListener('keydown', (e) => {
-    if (dialog.open || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
+    if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
+    if (dialog.open) {
+      if (
+        ended &&
+        game.recover &&
+        $('#content .summary') &&
+        !e.target.closest('textarea') &&
+        (e.key.toLowerCase() === 'z' || e.key === 'Backspace')
+      ) {
+        hide()
+        game.key(e)
+      }
+      return
+    }
     if (e.key === '?') help()
     else if (e.key.toLowerCase() === 'r') again()
     else if (e.key.toLowerCase() === 'm') sound()
@@ -465,10 +751,23 @@ function boot(api) {
   })
   window.addEventListener('blur', () => game.pause?.())
   window.addEventListener('pagehide', () => game.pause?.())
+  if (game.pause && window.IntersectionObserver) {
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.at(-1).isIntersecting) game.pause()
+    })
+    observer.observe($('#stage'))
+  }
+  window.addEventListener('hashchange', openLink)
+  openLink()
+}
+function openLink() {
+  const guest = location.hash.match(/^#level=([1-9]|[12]\d|30)$/)
+  const endless = location.hash.match(/^#endless(?:=(\d{1,6}))?$/)
   const d = location.hash.match(/^#daily=(\d{8})$/),
     r = location.hash.match(/^#run=(\d{6})$/)
-  if (d && Number(d[1]) >= 10000000) start((Number(d[1]) * 13) % 30, 'daily', Number(d[1]))
+  if (guest) start(Number(guest[1]) - 1, 'challenge')
+  else if (d && Number(d[1]) >= 10000000) start((Number(d[1]) * 13) % 30, 'daily', Number(d[1]))
   else if (r && !game.arcade) start(Number(r[1]) % 30, 'random', Number(r[1]))
-  else if (location.hash === '#endless' && game.arcade) start(0, 'endless', 1)
+  else if (endless && game.arcade) start(0, 'endless', Number(endless[1]) || 1)
   else start(Math.min(data.last, frontier()))
 }
