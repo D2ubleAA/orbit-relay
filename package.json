@@ -1,0 +1,15 @@
+{
+  "name": "orbit-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Jump between planets with one tap. Light 30 star relays, chase clean landings and see how far you can fly in endless mode.",
+  "license": "ISC",
+  "homepage": "https://d2ubleaa.github.io/orbit-relay/",
+  "repository": "github:D2ubleAA/orbit-relay",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1"
+  }
+}

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#101438" />
+    <meta
+      name="description"
+      content="Jump between planets with one tap. Light 30 star relays, chase clean landings and see how far you can fly in endless mode."
+    />
+    <title>Orbit Relay · One tap to the stars</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="base.css" />
+    <link rel="stylesheet" href="game.css" />
+    <script defer src="math.js"></script>
+    <script defer src="rules.js"></script>
+    <script defer src="common.js"></script>
+    <script defer src="game.js"></script>
+  </head>
+  <body class="orbit-relay">
+    <div id="landscape" aria-hidden="true"></div>
+    <header>
+      <h1>
+        <button id="title-art" aria-label="Orbit Relay story" title="Chapter story">
+          <picture
+            ><source media="(max-width:720px)" srcset="cover.svg" />
+            <img src="icon.svg" width="36" height="36" alt="" /></picture
+          ><span>Orbit Relay</span>
+        </button>
+      </h1>
+      <nav aria-label="Game menu">
+        <button id="map" aria-label="Levels and game modes" title="Levels and game modes"></button>
+        <button id="daily" aria-label="Daily challenge" title="Daily challenge"></button>
+        <button id="skins" aria-label="Skins" title="Skins"></button>
+        <button id="sound" aria-label="Sound" title="Sound" aria-pressed="false"></button>
+        <button id="help" aria-label="How to play and settings" title="How to play and settings"></button>
+      </nav>
+    </header>
+    <main>
+      <section class="brief" aria-labelledby="name">
+        <img class="cover" width="960" height="420" alt="" src="cover.svg" />
+        <div class="chapter"><span id="chapter"></span><span id="stars"></span></div>
+        <h2 id="name"></h2>
+        <p id="objective"></p>
+        <div id="readouts"></div>
+        <div id="meter" aria-hidden="true"></div>
+        <button id="story"></button>
+      </section>
+      <section class="play" aria-label="Play area">
+        <div id="stage"></div>
+        <div id="message" role="status" aria-live="polite" aria-atomic="true"></div>
+        <div id="actions"></div>
+      </section>
+    </main>
+    <footer>
+      <span id="keys"></span><button id="journal">Chapter story</button
+      ><a href="https://github.com/D2ubleAA/orbit-relay" target="_blank" rel="noopener"
+        >Source &amp; guide ↗</a
+      >
+    </footer>
+    <dialog aria-labelledby="dialog-title">
+      <div class="dialog-top">
+        <h2 id="dialog-title"></h2>
+        <button id="close" aria-label="Close dialog">×</button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <noscript>Turn on JavaScript to play Orbit Relay.</noscript>
+  </body>
+</html>
